@@ -1192,7 +1192,7 @@ details.clean-drawer .card-header { padding-top: 12px; }
           </div>
 
       <div class="helper-box" style="margin-top:14px;">
-        <strong>BLE Disconnect Failsafe &amp; Admin Password (Firmware v2026.11.25-pro.3)</strong>
+        <strong>BLE Disconnect Failsafe &amp; Admin Password (Firmware v2026.11.25-pro.4)</strong>
         <div class="helper-grid" style="margin-top:10px;">
           <div>
             <label for="failsafeSelect">On BLE Disconnect</label>
@@ -15037,7 +15037,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   const sessions = new Map();
   const CAL_TEMPS = Array.from({ length: 19 }, (_, i) => -30 + i * 10);
   const defaults = () => [{ target: 0, minutes: 10, waitStable: true }, { target: 50, minutes: 10, waitStable: true }, { target: 100, minutes: 10, waitStable: true }];
-  const APP_VERSION = "2026.11.25-pro.3";
+  const APP_VERSION = "2026.11.25-pro.4";
   let activeKey = null;
   let quickIdentity = null;
   let scanStream = null;
@@ -15053,7 +15053,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   }).catch(error => { setStatus(null, error.message); return store; });
 
   const active = () => sessions.get(activeKey) || null;
-  function setStatus(rec, message) {
+  function setStatus(rec, message) { if (message && /bluetooth|unavailable|failed|error|denied|cancelled/i.test(String(message))) { try { showToast(message, "err"); } catch (_) {} }
     if (rec) rec.status = message;
     if (!rec || rec.key === activeKey) text("selectedMessage", message);
     renderDevices();
@@ -15159,11 +15159,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     return rec;
   }
   async function addDevice() {
-    if (!navigator.bluetooth || typeof navigator.bluetooth.requestDevice !== "function") throw new Error("Web Bluetooth is unavailable here. Use a supported Bluetooth browser and HTTPS.");
+    if (!navigator.bluetooth || typeof navigator.bluetooth.requestDevice !== "function") throw new Error("Web Bluetooth is unavailable in this view. Download Drywell-Controller.html and open it directly in Chrome or Edge.");
     // Keep requestDevice directly inside the user gesture; no awaited wake lock
     // or storage work may consume browser activation before the chooser.
     const expected = quickIdentity;
-    const device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "Drywell" }], optionalServices: [DrywellBLE.SERVICE_UUID] });
+    const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [DrywellBLE.SERVICE_UUID] }, { namePrefix: "Drywell" }], optionalServices: [DrywellBLE.SERVICE_UUID] });
     const rec = addKnownDevice(device, expected);
     quickIdentity = null;
     selectDevice(rec.key);
