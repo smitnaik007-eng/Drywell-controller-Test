@@ -1008,6 +1008,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     const rec = {
       id, name, device, isDemo,
       serial: name.replace(/^Drywell-/, "") || id,
+      fw: "",
       connected: false,
       rx: null, tx: null,
       decoder: new TextDecoder(),
@@ -1123,12 +1124,16 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     rec.writeQueue = rec.writeQueue.catch(() => {}).then(async () => {
       for (let off = 0; off < data.length; off += 20) {
         const chunk = data.slice(off, off + 20);
-        if (typeof rec.rx.writeValueWithoutResponse === "function") {
-          try { await rec.rx.writeValueWithoutResponse(chunk); continue; } catch (_) {}
-        }
+        let sent = false;
         if (typeof rec.rx.writeValueWithResponse === "function") {
-          await rec.rx.writeValueWithResponse(chunk);
-        } else {
+          try { await rec.rx.writeValueWithResponse(chunk); sent = true; } catch (_) {}
+        }
+        if (!sent && typeof rec.rx.writeValueWithoutResponse === "function") {
+          await rec.rx.writeValueWithoutResponse(chunk);
+          sent = true;
+          if (off + 20 < data.length) await new Promise(r => setTimeout(r, 35));
+        }
+        if (!sent) {
           await rec.rx.writeValue(chunk);
         }
       }
@@ -1154,6 +1159,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
 
   function handleMessage(rec, msg) {
     if (msg.id) rec.serial = String(msg.id);
+    if (msg.fw) rec.fw = String(msg.fw);
     if (msg.error === "admin_required") {
       rec.auth = false;
       toast("Admin unlock required on ESP32 before saving.", "warn");
@@ -1575,6 +1581,10 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       toast("Enter valid numbers for all control parameters.", "err");
       return;
     }
+    if (rec.fw && !rec.fw.includes("pro.5") && !rec.fw.includes("pro.6") && !rec.isDemo) {
+      toast(`Connected ESP32 is running older FW (${rec.fw}). Flash DrywellController.ino v2026.12.02-pro.6 to edit scan time & slope.`, "err");
+      return;
+    }
     try {
       await sendCmd(rec, `CTRL:${loopMs},${ffSlope.toFixed(3)},${ambRef.toFixed(2)},${coolZ0.toFixed(3)},${coolOth.toFixed(3)},${slew.toFixed(1)},${deadUs}`);
       toast("Scan time, slope, and control parameters saved live to ESP32!", "ok");
@@ -1788,7 +1798,8 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     sessions.forEach(rec => {
       const row = document.createElement("div");
       row.className = "device-row" + (rec.id === activeId ? " active" : "");
-      const status = rec.connected ? (rec.live ? `${rec.live.t.toFixed(2)} °C · ${rec.live.en ? "RUNNING" : "IDLE"}` : "Connected") : "Disconnected";
+      const fwTag = rec.fw ? ` · FW ${rec.fw}` : "";
+      const status = rec.connected ? (rec.live ? `${rec.live.t.toFixed(2)} °C · ${rec.live.en ? "RUNNING" : "IDLE"}${fwTag}` : `Connected${fwTag}`) : "Disconnected";
       row.innerHTML = `<div><strong>${rec.serial}</strong><div class="muted">${status}</div></div>` +
         `<div style="display:flex;gap:6px;">` +
         `<button type="button" class="btn btn-primary btn-sm" onclick="selectDevice('${rec.id}')">${rec.id === activeId ? "Active" : "Select"}</button>` +
